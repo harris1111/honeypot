@@ -107,14 +107,14 @@ func (h *WSHub) flushBroadcast() {
 	h.mu.Unlock()
 }
 
-// ServeWS authenticates origin + session cookie and streams batched telemetry events.
-func (h *WSHub) ServeWS(auth *AuthManager) http.HandlerFunc {
+// ServeWS authenticates origin + session cookie (unless allowPublicReadOnly is enabled) and streams batched telemetry events.
+func (h *WSHub) ServeWS(auth *AuthManager, allowPublicReadOnly bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !isSameOriginWS(r) {
 			http.Error(w, "websocket cross-origin forbidden", http.StatusForbidden)
 			return
 		}
-		if _, ok := auth.VerifyRequestSession(r); !ok {
+		if _, ok := auth.VerifyRequestSession(r); !ok && !allowPublicReadOnly {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

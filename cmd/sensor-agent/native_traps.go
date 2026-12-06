@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -135,7 +136,7 @@ func (r *NativeTrapRuntime) StartLLMProxyPort(depID string, port uint32, bindHos
 	}
 	limLn := netutil.LimitListener(ln, 512)
 	srv := &http.Server{
-		Handler:           r.llmRouter,
+		Handler:           trustLoopbackProxyIP(r.llmRouter),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      75 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -158,7 +159,7 @@ func (r *NativeTrapRuntime) SetLLMHandler(h http.Handler) {
 }
 
 func (r *NativeTrapRuntime) StartWebListeners(httpAddr, httpsAddr string) error {
-	handler := r.tlsMgr.HTTPChallengeHandler(r.webMux)
+	handler := trustLoopbackProxyIP(r.tlsMgr.HTTPChallengeHandler(r.webMux))
 	if strings.TrimSpace(httpAddr) != "" {
 		ln, err := net.Listen("tcp", httpAddr)
 		if err != nil {
@@ -365,3 +366,30 @@ func (d *dualHTTPOrTLSListener) Close() error {
 }
 
 func (d *dualHTTPOrTLSListener) Addr() net.Addr { return d.inner.Addr() }
+
+func trustLoopbackProxyIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = strings.Trim(r.RemoteAddr, "[]")
+		}
+		if addr, err := netip.ParseAddr(host); err == nil && addr.Unmap().IsLoopback() {
+			candidates := []string{
+				strings.TrimSpace(r.Header.Get("X-Real-IP")),
+				strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]),
+			}
+			for _, cand := range candidates {
+				if cand == "" {
+					continue
+				}
+				if parsed, pErr := netip.ParseAddr(cand); pErr == nil {
+					cloned := r.Clone(r.Context())
+					cloned.RemoteAddr = net.JoinHostPort(parsed.Unmap().String(), "0")
+					next.ServeHTTP(w, cloned)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}

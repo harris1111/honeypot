@@ -122,11 +122,15 @@ func (s *Server) handleListAllowlist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	authed := isAuthenticated(r)
 	out := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, cidr, label, by, at string
 		var locked bool
 		if rows.Scan(&id, &cidr, &label, &locked, &by, &at) == nil {
+			if !authed && !locked {
+				continue
+			}
 			out = append(out, map[string]any{
 				"id": id, "cidr": cidr, "label": label, "is_system_locked": locked, "created_by": by, "created_at": at,
 			})
@@ -219,6 +223,10 @@ func (s *Server) handleWAFExpression(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuditLogs(w http.ResponseWriter, r *http.Request) {
+	if !isAuthenticated(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"logs": []any{}})
+		return
+	}
 	rows, err := s.pg.Pool.Query(r.Context(), `
 		SELECT id, actor, action, target_type, target_id, details_json::text, COALESCE(host(source_ip), ''), created_at::text
 		FROM audit_logs ORDER BY created_at DESC LIMIT 100

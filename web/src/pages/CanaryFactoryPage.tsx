@@ -16,7 +16,7 @@ interface CanaryRow {
   created_at: string;
 }
 
-export function CanaryFactoryPage() {
+export function CanaryFactoryPage({ readOnly = false }: { readOnly?: boolean }) {
   const [canaries, setCanaries] = useState<CanaryRow[]>([]);
   const [providerStyle, setProviderStyle] = useState("openai");
   const [placementSource, setPlacementSource] = useState("cowrie_honeyfs");
@@ -67,61 +67,69 @@ export function CanaryFactoryPage() {
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card>
-          <header className="mb-4 flex items-center gap-2">
-            <KeyRound className="h-5 w-5 text-amber-500" />
-            <div>
-              <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
-                Mint Signed Traceable Canary Keys
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Plant realistic API keys inside decoy files or leaked configs to catch credential reuse.
-              </p>
-            </div>
-          </header>
-
-          <form onSubmit={handleMint} className="space-y-3">
-            <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Key Provider Format</span>
-              <Select value={providerStyle} onChange={(e) => setProviderStyle(e.target.value)}>
-                <option value="openai">OpenAI (sk-proj-...)</option>
-                <option value="anthropic">Anthropic (sk-ant-api03-...)</option>
-              </Select>
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Placement Source</span>
-              <Input value={placementSource} onChange={(e) => setPlacementSource(e.target.value)} required />
-            </label>
-            <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Lure File Path</span>
-              <Input value={placementPath} onChange={(e) => setPlacementPath(e.target.value)} required />
-            </label>
-            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-              <input
-                type="checkbox"
-                checked={paidEligible}
-                onChange={(e) => setPaidEligible(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-400"
-              />
-              Allow paid Chameleon upstream pass-through when hit
-            </label>
-            <Button type="submit" className="w-full">
-              <Sparkles className="h-4 w-4" /> Mint Canary Key
-            </Button>
-          </form>
-
-          {mintedSnippet && (
-            <div className="mt-4 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
-              <div className="flex items-center justify-between text-xs font-semibold text-amber-900 dark:text-amber-200">
-                <span>Generated .env Lure Snippet</span>
-                <CopyButton value={mintedSnippet} />
+        {!readOnly ? (
+          <Card>
+            <header className="mb-4 flex items-center gap-2">
+              <KeyRound className="h-5 w-5 text-amber-500" />
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                  Mint Signed Traceable Canary Keys
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Plant realistic API keys inside decoy files or leaked configs to catch credential reuse.
+                </p>
               </div>
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-slate-900 dark:text-amber-100">
-                {mintedSnippet}
-              </pre>
-            </div>
-          )}
-        </Card>
+            </header>
+
+            <form onSubmit={handleMint} className="space-y-3">
+              <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
+                <span>Key Provider Format</span>
+                <Select value={providerStyle} onChange={(e) => setProviderStyle(e.target.value)}>
+                  <option value="openai">OpenAI (sk-proj-...)</option>
+                  <option value="anthropic">Anthropic (sk-ant-api03-...)</option>
+                </Select>
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
+                <span>Placement Source</span>
+                <Input value={placementSource} onChange={(e) => setPlacementSource(e.target.value)} required />
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
+                <span>Lure File Path</span>
+                <Input value={placementPath} onChange={(e) => setPlacementPath(e.target.value)} required />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={paidEligible}
+                  onChange={(e) => setPaidEligible(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-400"
+                />
+                Allow paid Chameleon upstream pass-through when hit
+              </label>
+              <Button type="submit" className="w-full">
+                <Sparkles className="h-4 w-4" /> Mint Canary Key
+              </Button>
+            </form>
+
+            {mintedSnippet && (
+              <div className="mt-4 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
+                <div className="flex items-center justify-between text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  <span>Generated .env Lure Snippet</span>
+                  <CopyButton value={mintedSnippet} />
+                </div>
+                <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-slate-900 dark:text-amber-100">
+                  {mintedSnippet}
+                </pre>
+              </div>
+            )}
+          </Card>
+        ) : (
+          <Card title="Canary Key Minting" subtitle="Admin login required for actions.">
+            <p className="text-xs text-[var(--text-muted)]">
+              Canary key prefixes and hit counts are visible in read-only mode. Sign in as Admin to mint new traceable honey keys.
+            </p>
+          </Card>
+        )}
 
         <Card
           className="lg:col-span-2"

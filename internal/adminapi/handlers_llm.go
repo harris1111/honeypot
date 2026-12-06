@@ -107,6 +107,18 @@ func (s *Server) buildLLMSettingsResponse(r *http.Request) map[string]any {
 	if model == "" {
 		model = "deepseek-v4"
 	}
+	if !isAuthenticated(r) {
+		return map[string]any{
+			"base_url":                   "",
+			"model":                      model,
+			"has_api_key":                false,
+			"api_key_masked":             "",
+			"max_daily_usd":              capUSD,
+			"allow_unauthenticated_chat": allowUnauth,
+			"spent_today_usd":            spent,
+			"active_mode":                activeMode,
+		}
+	}
 	return map[string]any{
 		"base_url":                   baseURL,
 		"model":                      model,

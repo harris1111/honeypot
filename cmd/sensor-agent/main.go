@@ -42,6 +42,7 @@ func main() {
 		aiGatewayURL   = flag.String("ai-gateway-url", envOr("SENSOR_AI_GATEWAY_URL", "https://ai-proxy.internal-gw.local"), "Injected fake AI gateway URL for honeypot breadcrumbs")
 		httpAddr       = flag.String("http-addr", envOr("SENSOR_HTTP_ADDR", ""), "Public HTTP deception listener addr (e.g. :80)")
 		httpsAddr      = flag.String("https-addr", envOr("SENSOR_HTTPS_ADDR", ""), "Public Dual-Mode TLS/JA4 listener addr (e.g. :443)")
+		trapBindIP     = flag.String("trap-bind-ip", envOr("SENSOR_TRAP_BIND_IP", ""), "Optional host IP to bind deployed traps on (e.g., public IPv4)")
 		decoyDomains   = flag.String("decoy-domains", envOr("SENSOR_DECOY_DOMAINS", ""), "Comma-separated ACME decoy domains")
 		acmeEmail      = flag.String("acme-email", envOr("SENSOR_ACME_EMAIL", ""), "ACME registration email for decoy domains")
 	)
@@ -135,6 +136,10 @@ func main() {
 	}
 
 	ctrl := newSensorController(certStore.NodeID(), *stateDir, *dockerProxyURL, *aiGatewayURL, certStore, bootState, sp, keyPool, artifactSink)
+	if strings.TrimSpace(*trapBindIP) != "" {
+		ctrl.trapBindIP = strings.TrimSpace(*trapBindIP)
+		ctrl.dockerMgr.SetBindIP(ctrl.trapBindIP)
+	}
 	ctrl.nativeRT = nativeRT
 	ctrl.safeDownloader = safeDL
 	ctrl.onToggleCvePack = func(cveID string, enabled bool) {

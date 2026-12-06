@@ -20,10 +20,14 @@ func (s *Server) handleListTraps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	authed := isAuthenticated(r)
 	out := make([]store.TrapDeploymentRow, 0)
 	for rows.Next() {
 		var t store.TrapDeploymentRow
 		if rows.Scan(&t.ID, &t.NodeID, &t.TrapKind, &t.ContainerName, &t.Image, &t.ListenPort, &t.Protocol, &t.ConfigJSON, &t.DesiredState, &t.ActualState, &t.UpdatedAt) == nil {
+			if !authed {
+				t.ConfigJSON = "{}"
+			}
 			out = append(out, t)
 		}
 	}

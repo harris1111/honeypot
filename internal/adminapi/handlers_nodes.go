@@ -161,10 +161,16 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	authed := isAuthenticated(r)
 	nodes := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, name, region, ipv4, serial, exp, ver, status, hb, metrics string
 		if rows.Scan(&id, &name, &region, &ipv4, &serial, &exp, &ver, &status, &hb, &metrics) == nil {
+			if !authed {
+				ipv4 = ""
+				serial = ""
+				metrics = "{}"
+			}
 			nodes = append(nodes, map[string]any{
 				"id": id, "name": name, "region": region, "public_ipv4": ipv4,
 				"cert_serial": serial, "cert_expires_at": exp, "agent_version": ver,

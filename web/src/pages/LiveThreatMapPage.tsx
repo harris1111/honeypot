@@ -175,10 +175,12 @@ function formatShortTime(iso: string): string {
 
 export function LiveThreatMapPage({
   liveEvents,
+  readOnly = false,
   onOpenReplay,
   onOpenTrapLogs,
 }: {
   liveEvents: LiveEventTick[];
+  readOnly?: boolean;
   onOpenReplay: (replayId: string) => void;
   onOpenTrapLogs: (trapKind: string) => void;
 }) {
@@ -660,15 +662,17 @@ export function LiveThreatMapPage({
                   {selectedOrigin.geo.region_label} · {selectedOrigin.count} hits · Top port :{selectedOrigin.top_port || 22}
                 </div>
                 <div className="mt-2 flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="px-2 py-1 text-[11px]"
-                    disabled={blockingIP === selectedOrigin.ip}
-                    onClick={() => void handleQuickBlockIP(selectedOrigin.ip)}
-                  >
-                    <Ban className="h-3 w-3" /> Block IP
-                  </Button>
+                  {!readOnly && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="px-2 py-1 text-[11px]"
+                      disabled={blockingIP === selectedOrigin.ip}
+                      onClick={() => void handleQuickBlockIP(selectedOrigin.ip)}
+                    >
+                      <Ban className="h-3 w-3" /> Block IP
+                    </Button>
+                  )}
                   <button
                     type="button"
                     className="text-[11px] font-medium text-[var(--text-muted)] underline"
@@ -985,15 +989,17 @@ export function LiveThreatMapPage({
                         <Terminal className="h-3 w-3 text-emerald-500" /> Replay
                       </Button>
                     )}
-                    <Button
-                      type="button"
-                      variant="danger"
-                      className="px-2 py-1 text-[11px]"
-                      disabled={blockingIP === ev.source_ip}
-                      onClick={() => void handleQuickBlockIP(ev.source_ip)}
-                    >
-                      <ShieldAlert className="h-3 w-3" /> Block
-                    </Button>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        className="px-2 py-1 text-[11px]"
+                        disabled={blockingIP === ev.source_ip}
+                        onClick={() => void handleQuickBlockIP(ev.source_ip)}
+                      >
+                        <ShieldAlert className="h-3 w-3" /> Block
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1066,15 +1072,17 @@ export function LiveThreatMapPage({
                       </button>
                       <div className="flex shrink-0 items-center gap-2">
                         <Badge tone={severityTone(o.max_severity)}>{o.count} hits</Badge>
-                        <Button
-                          type="button"
-                          variant="danger"
-                          className="px-2 py-1 text-[11px]"
-                          disabled={blockingIP === o.ip}
-                          onClick={() => void handleQuickBlockIP(o.ip)}
-                        >
-                          Block
-                        </Button>
+                        {!readOnly && (
+                          <Button
+                            type="button"
+                            variant="danger"
+                            className="px-2 py-1 text-[11px]"
+                            disabled={blockingIP === o.ip}
+                            onClick={() => void handleQuickBlockIP(o.ip)}
+                          >
+                            Block
+                          </Button>
+                        )}
                       </div>
                     </div>
                   );

@@ -41,15 +41,18 @@ describe("Hive Admin Console UI & XSS Safety", () => {
     cleanup();
   });
 
-  function installAuthenticatedFetchMock() {
+  function installAuthenticatedFetchMock(opts: { loggedIn?: boolean; publicReadonly?: boolean } = {}) {
+    const loggedIn = opts.loggedIn ?? true;
+    const publicReadonly = opts.publicReadonly ?? false;
     vi.spyOn(globalThis, "fetch").mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/admin/auth/status")) {
         return mockJsonResponse({
           initialized: true,
-          logged_in: true,
-          username: "operator",
-          csrf_token: "test-csrf-token",
+          logged_in: loggedIn,
+          public_readonly: publicReadonly,
+          username: loggedIn ? "operator" : "",
+          csrf_token: loggedIn ? "test-csrf-token" : "",
         });
       }
       if (url.includes("/api/admin/overview")) {
@@ -315,5 +318,25 @@ describe("Hive Admin Console UI & XSS Safety", () => {
     await waitFor(() => expect(screen.getByText("http://evil.c2.invalid/kinsing.sh")).toBeInTheDocument());
     const urlEl = screen.getByText("http://evil.c2.invalid/kinsing.sh");
     expect(urlEl.closest("a")).toBeNull();
+  });
+
+  it("supports public read-only showcase mode and opens on-demand Admin Login modal", async () => {
+    installAuthenticatedFetchMock({ loggedIn: false, publicReadonly: true });
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByText("Read-Only")).toBeInTheDocument());
+    expect(screen.getByText(/Public Read-Only Showcase/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/uname -a/)).toBeInTheDocument());
+
+    // Mutation controls hidden in read-only pages
+    fireEvent.click(screen.getByText("Canary Factory"));
+    await waitFor(() => expect(screen.getByText("Canary Key Minting")).toBeInTheDocument());
+    expect(screen.queryByText("Mint Canary Key")).toBeNull();
+
+    // Open Admin Login modal
+    const loginBtns = screen.getAllByRole("button", { name: /Admin Login/i });
+    fireEvent.click(loginBtns[0]);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Admin Login" })).toBeInTheDocument());
+    expect(screen.getByText("Operator Admin Login")).toBeInTheDocument();
   });
 });

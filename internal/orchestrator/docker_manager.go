@@ -31,6 +31,7 @@ type DeploySpec struct {
 type DockerManager struct {
 	proxyBaseURL string
 	trapsRoot    string
+	bindIP       string
 	client       *http.Client
 	keyPool      *canary.SensorKeyPool
 }
@@ -43,6 +44,11 @@ func NewDockerManager(proxyBaseURL, trapsRoot string, keyPool *canary.SensorKeyP
 		client:       &http.Client{Timeout: 30 * time.Second},
 		keyPool:      keyPool,
 	}
+}
+
+// SetBindIP configures an optional host IP for container PortBindings (e.g., public VPS IP).
+func (m *DockerManager) SetBindIP(ip string) {
+	m.bindIP = strings.TrimSpace(ip)
 }
 
 // EnsureIsolatedNetwork creates trap_isolated_net with host bridge br-trap and enable_icc=false if missing.
@@ -126,15 +132,22 @@ func (m *DockerManager) DeployTrap(ctx context.Context, spec DeploySpec) (contai
 		env = append(env, "PYTHONDONTWRITEBYTECODE=1")
 	}
 
+	bindEntry := func(hostPort string) []map[string]string {
+		entry := map[string]string{"HostPort": hostPort}
+		if m.bindIP != "" {
+			entry["HostIp"] = m.bindIP
+		}
+		return []map[string]string{entry}
+	}
 	portBindings := map[string][]map[string]string{
-		prof.ContainerPort: {{"HostPort": fmt.Sprintf("%d", spec.ListenPort)}},
+		prof.ContainerPort: bindEntry(fmt.Sprintf("%d", spec.ListenPort)),
 	}
 	if spec.ListenPort == prof.DefaultPort || spec.ListenPort == 0 {
 		if spec.ListenPort == 0 && prof.DefaultPort > 0 {
-			portBindings[prof.ContainerPort] = []map[string]string{{"HostPort": fmt.Sprintf("%d", prof.DefaultPort)}}
+			portBindings[prof.ContainerPort] = bindEntry(fmt.Sprintf("%d", prof.DefaultPort))
 		}
 		for cPort, hPort := range prof.ExtraHostPorts {
-			portBindings[cPort] = []map[string]string{{"HostPort": fmt.Sprintf("%d", hPort)}}
+			portBindings[cPort] = bindEntry(fmt.Sprintf("%d", hPort))
 		}
 	}
 	exposedPorts := make(map[string]struct{}, len(portBindings))

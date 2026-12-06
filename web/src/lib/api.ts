@@ -30,6 +30,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 export interface AuthStatus {
   initialized: boolean;
   logged_in: boolean;
+  public_readonly?: boolean;
   username: string;
   csrf_token: string;
 }

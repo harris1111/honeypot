@@ -167,12 +167,16 @@ func (a *AuthManager) Authenticate(ctx context.Context, username, password, totp
 }
 
 func (a *AuthManager) SetSessionCookie(w http.ResponseWriter, cookieVal string) {
+	a.SetSessionCookieWithSecure(w, cookieVal, false)
+}
+
+func (a *AuthManager) SetSessionCookieWithSecure(w http.ResponseWriter, cookieVal string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    cookieVal,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.isHTTPS,
+		Secure:   a.isHTTPS || secure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(sessionTTL.Seconds()),
 	})

@@ -210,3 +210,82 @@ func envOr(k, fallback string) string {
 	}
 	return fallback
 }
+
+func TestPublicReadOnlyMiddlewareAndRedaction(t *testing.T) {
+	ca, err := pki.InitOrLoad(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := NewServer(Config{
+		BindAddr:       "127.0.0.1:8443",
+		PublicReadOnly: true,
+	}, ca, nil, nil, nil, nil, nil, nil, nil, []byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// All mutations & malware preview/export must reject unauthenticated guests with 401
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/admin/traps/deploy"},
+		{http.MethodPost, "/api/admin/guard/manual-block"},
+		{http.MethodPost, "/api/admin/canaries"},
+		{http.MethodPut, "/api/admin/llm/settings"},
+		{http.MethodGet, "/api/admin/malware/aaaa/preview"},
+		{http.MethodGet, "/api/admin/malware/aaaa/export.zip"},
+	} {
+		req, _ := http.NewRequest(tc.method, ts.URL+tc.path, strings.NewReader(`{}`))
+		resp, reqErr := ts.Client().Do(req)
+		if reqErr != nil {
+			t.Fatalf("%s %s err: %v", tc.method, tc.path, reqErr)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s %s expected 401 in public_readonly, got %d", tc.method, tc.path, resp.StatusCode)
+		}
+	}
+
+	// Audit logs must be empty for unauthenticated requests
+	auditResp, err := ts.Client().Get(ts.URL + "/api/admin/audit-logs")
+	if err != nil || auditResp.StatusCode != http.StatusOK {
+		t.Fatalf("audit-logs guest request failed: %v %v", auditResp, err)
+	}
+	var auditBody struct {
+		Logs []any `json:"logs"`
+	}
+	_ = json.NewDecoder(auditResp.Body).Decode(&auditBody)
+	_ = auditResp.Body.Close()
+	if len(auditBody.Logs) != 0 {
+		t.Fatalf("expected empty audit logs for guest, got %d", len(auditBody.Logs))
+	}
+
+	// LLM settings must redact base_url and api_key_masked for unauthenticated requests
+	llmResp, err := ts.Client().Get(ts.URL + "/api/admin/llm/settings")
+	if err != nil || llmResp.StatusCode != http.StatusOK {
+		t.Fatalf("llm/settings guest request failed: %v %v", llmResp, err)
+	}
+	var llmBody map[string]any
+	_ = json.NewDecoder(llmResp.Body).Decode(&llmBody)
+	_ = llmResp.Body.Close()
+	if llmBody["base_url"] != "" || llmBody["api_key_masked"] != "" || llmBody["has_api_key"] != false {
+		t.Fatalf("expected redacted LLM settings for guest, got %#v", llmBody)
+	}
+
+	// remoteHost trusts CF-Connecting-IP / X-Real-IP only from loopback proxy
+	loopReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	loopReq.RemoteAddr = "127.0.0.1:44444"
+	loopReq.Header.Set("CF-Connecting-IP", "203.0.113.9")
+	if got := remoteHost(loopReq); got != "203.0.113.9" {
+		t.Fatalf("expected forwarded client IP 203.0.113.9, got %q", got)
+	}
+	nonLoopReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	nonLoopReq.RemoteAddr = "198.51.100.5:44444"
+	nonLoopReq.Header.Set("CF-Connecting-IP", "203.0.113.9")
+	if got := remoteHost(nonLoopReq); got != "198.51.100.5" {
+		t.Fatalf("expected direct peer IP 198.51.100.5, got %q", got)
+	}
+}

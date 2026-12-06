@@ -103,7 +103,7 @@ const PROVIDER_PRESETS = [
   },
 ];
 
-export function LlmSpyPage() {
+export function LlmSpyPage({ readOnly = false }: { readOnly?: boolean }) {
   const [conversations, setConversations] = useState<ConversationRow[]>([]);
   const [personas, setPersonas] = useState<PersonaRow[]>([]);
   const [budget, setBudget] = useState<{ spent_today_usd: number; cap_usd: number }>({
@@ -285,6 +285,7 @@ export function LlmSpyPage() {
       )}
 
       {/* Upstream LLM Provider Configuration */}
+      {!readOnly ? (
       <Card
         title={
           <span className="flex items-center gap-2">
@@ -434,6 +435,26 @@ export function LlmSpyPage() {
           )}
         </div>
       </Card>
+      ) : (
+        <Card
+          title={
+            <span className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-blue-500" />
+              Chameleon LLM Gateway Mode
+            </span>
+          }
+          subtitle="Upstream provider settings and API keys are hidden in Public Read-Only mode. Admin login required for actions."
+          action={
+            <Badge tone={settings?.active_mode === "live_upstream" ? "success" : "info"}>
+              {settings?.active_mode === "live_upstream" ? "Live Upstream Active" : "$0 Built-in Simulator"}
+            </Badge>
+          }
+        >
+          <div className="text-xs text-[var(--text-muted)]">
+            Active persona emulator model: <code className="font-mono text-[var(--text-primary)]">{settings?.model || "deepseek-v4"}</code>
+          </div>
+        </Card>
+      )}
 
       {/* Circuit Breaker Budget Card */}
       <Card
@@ -504,7 +525,8 @@ export function LlmSpyPage() {
       </Card>
 
       {/* Chameleon Persona Studio */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={`grid grid-cols-1 gap-6 ${readOnly ? "" : "lg:grid-cols-2"}`}>
+        {!readOnly && (
         <Card>
           <header className="mb-4">
             <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
@@ -560,8 +582,9 @@ export function LlmSpyPage() {
             </Button>
           </form>
         </Card>
+        )}
 
-        <Card title={`Active Personas (${personas.length})`} subtitle="Click a persona to load it into the editor.">
+        <Card title={`Active Personas (${personas.length})`} subtitle={readOnly ? "Configured AI deception identities (read-only)." : "Click a persona to load it into the editor."}>
           {personas.length === 0 ? (
             <EmptyState
               title="No custom personas stored yet"

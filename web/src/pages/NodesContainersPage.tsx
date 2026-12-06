@@ -39,7 +39,7 @@ const BUILTIN_CVE_PACKS = [
   { id: "CVE-2025-31324", label: "SAP NetWeaver Visual Composer" },
 ];
 
-export function NodesContainersPage() {
+export function NodesContainersPage({ readOnly = false }: { readOnly?: boolean }) {
   const [nodes, setNodes] = useState<NodeRow[]>([]);
   const [traps, setTraps] = useState<TrapRow[]>([]);
   const [statusMsg, setStatusMsg] = useState("");
@@ -208,7 +208,7 @@ export function NodesContainersPage() {
                   <div>
                     <div className="text-base font-semibold text-[var(--text-primary)]">{n.name}</div>
                     <div className="font-mono text-xs text-[var(--text-muted)]">
-                      {n.public_ipv4 || "unknown IP"} · {n.region}
+                      {n.public_ipv4 || (readOnly ? "redacted" : "unknown IP")} · {n.region}
                     </div>
                   </div>
                   <Badge tone={n.status === "online" ? "success" : "warning"}>{n.status}</Badge>
@@ -216,14 +216,18 @@ export function NodesContainersPage() {
                 <div className="text-xs text-[var(--text-muted)]">
                   Last heartbeat: {n.last_heartbeat_at || "never"} · Cert expires: {n.cert_expires_at || "—"}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => void nodeAction(n.id, "rotate-cert")}>
-                    <RefreshCw className="h-3.5 w-3.5" /> Rotate Cert
-                  </Button>
-                  <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={() => void nodeAction(n.id, "revoke")}>
-                    <ShieldAlert className="h-3.5 w-3.5" /> Revoke
-                  </Button>
-                </div>
+                {readOnly ? (
+                  <div className="text-xs text-[var(--text-muted)]">Admin login required for actions</div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => void nodeAction(n.id, "rotate-cert")}>
+                      <RefreshCw className="h-3.5 w-3.5" /> Rotate Cert
+                    </Button>
+                    <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={() => void nodeAction(n.id, "revoke")}>
+                      <ShieldAlert className="h-3.5 w-3.5" /> Revoke
+                    </Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -262,17 +266,21 @@ export function NodesContainersPage() {
                         <Badge tone={t.actual_state === "running" ? "success" : "warning"}>{t.actual_state}</Badge>
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex gap-1.5">
-                          <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "logs")}>
-                            <Terminal className="h-3.5 w-3.5" /> Logs
-                          </Button>
-                          <Button variant="secondary" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "restart")}>
-                            Restart
-                          </Button>
-                          <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "stop")}>
-                            <Square className="h-3 w-3" /> Stop
-                          </Button>
-                        </div>
+                        {readOnly ? (
+                          <span className="text-xs text-[var(--text-muted)]">Read-only</span>
+                        ) : (
+                          <div className="inline-flex gap-1.5">
+                            <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "logs")}>
+                              <Terminal className="h-3.5 w-3.5" /> Logs
+                            </Button>
+                            <Button variant="secondary" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "restart")}>
+                              Restart
+                            </Button>
+                            <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => void trapAction(t.id, "stop")}>
+                              <Square className="h-3 w-3" /> Stop
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -282,7 +290,8 @@ export function NodesContainersPage() {
           )}
         </Card>
 
-        <Card title="Deploy Container Trap" subtitle="Push a Cowrie or Heralding container to an active sensor.">
+        {!readOnly ? (
+          <Card title="Deploy Container Trap" subtitle="Push a Cowrie or Heralding container to an active sensor.">
           <form onSubmit={deployTrap} className="space-y-3">
             <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
               <span>Target Node</span>
@@ -323,6 +332,13 @@ export function NodesContainersPage() {
             </Button>
           </form>
         </Card>
+        ) : (
+          <Card title="Trap Deployment" subtitle="Admin login required for actions.">
+            <p className="text-xs text-[var(--text-muted)]">
+              Sign in as Admin to deploy, restart, stop, or tail logs from Cowrie and Heralding trap containers.
+            </p>
+          </Card>
+        )}
       </div>
 
       {/* CVE Packs & Safe PoC Preflight + Enroll Remote Node */}
@@ -335,55 +351,66 @@ export function NodesContainersPage() {
                 className="hp-subtle flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
               >
                 <span className="font-mono font-semibold text-[var(--text-primary)]">{cve.id}</span>
-                <button
-                  type="button"
-                  onClick={() => void toggleCVE(cve.id, true)}
-                  className="text-emerald-600 hover:underline dark:text-emerald-400"
-                >
-                  On
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void toggleCVE(cve.id, false)}
-                  className="text-rose-600 hover:underline dark:text-rose-400"
-                >
-                  Off
-                </button>
+                {!readOnly && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void toggleCVE(cve.id, true)}
+                      className="text-emerald-600 hover:underline dark:text-emerald-400"
+                    >
+                      On
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleCVE(cve.id, false)}
+                      className="text-rose-600 hover:underline dark:text-rose-400"
+                    >
+                      Off
+                    </button>
+                  </>
+                )}
               </div>
             ))}
           </div>
 
-          <form onSubmit={runPoCPreflight} className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Input
-                value={pocIP}
-                onChange={(e) => setPocIP(e.target.value)}
-                placeholder="Your Public IP (operator_ip)"
-              />
-              <Input
-                value={pocHost}
-                onChange={(e) => setPocHost(e.target.value)}
-                placeholder="Sensor URL (e.g. http://ip:80)"
-              />
-              <Select value={pocCVE} onChange={(e) => setPocCVE(e.target.value)}>
-                <option value="CVE-2025-29927">CVE-2025-29927</option>
-                <option value="CVE-2024-4577">CVE-2024-4577</option>
-                <option value="CVE-2021-44228">CVE-2021-44228</option>
-              </Select>
-            </div>
-            <Button type="submit" variant="secondary">
-              Check Allowlist &amp; Generate Safe PoC Command
-            </Button>
-            {pocCurl && (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 font-mono text-xs text-[var(--text-primary)]">
-                <span className="break-all">{pocCurl}</span>
-                <CopyButton value={pocCurl} />
+          {!readOnly ? (
+            <form onSubmit={runPoCPreflight} className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <Input
+                  value={pocIP}
+                  onChange={(e) => setPocIP(e.target.value)}
+                  placeholder="Your Public IP (operator_ip)"
+                />
+                <Input
+                  value={pocHost}
+                  onChange={(e) => setPocHost(e.target.value)}
+                  placeholder="Sensor URL (e.g. http://ip:80)"
+                />
+                <Select value={pocCVE} onChange={(e) => setPocCVE(e.target.value)}>
+                  <option value="CVE-2025-29927">CVE-2025-29927</option>
+                  <option value="CVE-2024-4577">CVE-2024-4577</option>
+                  <option value="CVE-2021-44228">CVE-2021-44228</option>
+                </Select>
               </div>
-            )}
-          </form>
+              <Button type="submit" variant="secondary">
+                Check Allowlist &amp; Generate Safe PoC Command
+              </Button>
+              {pocCurl && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                  <span className="break-all">{pocCurl}</span>
+                  <CopyButton value={pocCurl} />
+                </div>
+              )}
+            </form>
+          ) : (
+            <div className="border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-muted)]">
+              Admin login required for CVE toggles and PoC self-tests.
+            </div>
+          )}
         </Card>
 
-        <Card>
+        {!readOnly && (
+          <Card>
           <header className="mb-4">
             <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">Enroll Remote Node</h2>
             <p className="mt-0.5 text-sm text-[var(--text-muted)]">
@@ -413,6 +440,7 @@ export function NodesContainersPage() {
             </div>
           )}
         </Card>
+        )}
       </div>
     </div>
   );

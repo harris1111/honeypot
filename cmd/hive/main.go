@@ -43,8 +43,9 @@ func main() {
 		ingressSANs   = flag.String("ingress-sans", envOr("HIVE_INGRESS_SANS", "127.0.0.1,localhost,hive.internal,enroll.hive.internal"), "Comma-separated SANs for Hive server cert")
 		adminBind     = flag.String("admin-bind", envOr("HIVE_ADMIN_BIND_ADDR", "127.0.0.1:8443"), "Private Admin Console bind address (loopback or VPN interface ONLY)")
 		adminIface    = flag.String("admin-iface", envOr("HIVE_ADMIN_IFACE", ""), "Verified VPN interface name when binding non-loopback admin IP (tailscale0/wg0)")
-		unsafeDevBind = flag.Bool("unsafe-dev-bind", false, "Allow binding Admin Console to non-private interface (DANGEROUS: dev only)")
-		adminCIDRs    = flag.String("admin-allowed-cidrs", envOr("ADMIN_ALLOWED_CIDRS", "127.0.0.0/8,::1/128,100.64.0.0/10,fc00::/7"), "Comma-separated CIDRs permitted to access Admin Console")
+		unsafeDevBind  = flag.Bool("unsafe-dev-bind", false, "Allow binding Admin Console to non-private interface (DANGEROUS: dev only)")
+		publicReadOnly = flag.Bool("public-readonly", strings.EqualFold(envOr("HIVE_PUBLIC_READONLY", "false"), "true"), "Allow unauthenticated read-only dashboard access while requiring auth for mutations")
+		adminCIDRs     = flag.String("admin-allowed-cidrs", envOr("ADMIN_ALLOWED_CIDRS", "127.0.0.0/8,::1/128,100.64.0.0/10,fc00::/7"), "Comma-separated CIDRs permitted to access Admin Console")
 		createToken   = flag.String("create-join-token", "", "Create one-time join token for <role>:<name> (e.g., sensor:vps-sg-1) and exit")
 	)
 	flag.Parse()
@@ -251,6 +252,7 @@ func main() {
 		BindAddr:             *adminBind,
 		AdminIface:           *adminIface,
 		UnsafeDevBind:        *unsafeDevBind,
+		PublicReadOnly:       *publicReadOnly,
 		AllowedPeerCIDRs:     peerCIDRs,
 		DefaultHiveIngress:   envOr("HIVE_PUBLIC_INGRESS", "enroll.hive.internal:9443"),
 		CloudflareEnterprise: strings.EqualFold(envOr("CLOUDFLARE_ENTERPRISE_JA4_ENABLED", "false"), "true"),

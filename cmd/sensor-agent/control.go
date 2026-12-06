@@ -28,6 +28,7 @@ type SensorController struct {
 	nodeID       string
 	stateDir     string
 	aiGatewayURL string
+	trapBindIP   string
 	certStore    *pki.ClientCertStore
 	state        *SensorBootstrapState
 	sp           *spool.BoltSpool
@@ -295,6 +296,9 @@ func (c *SensorController) startTrap(ctx context.Context, dt DesiredTrap) error 
 			if cfg.Subtype == "" {
 				cfg.Subtype = inferInfraSubtype(dt.ContainerName, dt.ListenPort)
 			}
+			if cfg.BindHost == "" && c.trapBindIP != "" {
+				cfg.BindHost = c.trapBindIP
+			}
 			if err := c.nativeRT.StartInfraTrap(ctx, dt.DeploymentID, cfg.Subtype, dt.ListenPort, cfg.BindHost); err != nil {
 				c.setTrapStatus(dt.DeploymentID, dt.TrapKind, dt.ContainerName, dt.ListenPort, dt.Protocol, "error", err.Error())
 				return err
@@ -304,6 +308,9 @@ func (c *SensorController) startTrap(ctx context.Context, dt DesiredTrap) error 
 				BindHost string `json:"bind_host"`
 			}
 			_ = json.Unmarshal([]byte(dt.ConfigJSON), &cfg)
+			if cfg.BindHost == "" && c.trapBindIP != "" {
+				cfg.BindHost = c.trapBindIP
+			}
 			if err := c.nativeRT.StartLLMProxyPort(dt.DeploymentID, dt.ListenPort, cfg.BindHost); err != nil {
 				c.setTrapStatus(dt.DeploymentID, dt.TrapKind, dt.ContainerName, dt.ListenPort, dt.Protocol, "error", err.Error())
 				return err

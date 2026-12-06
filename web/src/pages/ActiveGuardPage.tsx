@@ -50,7 +50,7 @@ function decisionTone(status: string) {
   return "default" as const;
 }
 
-export function ActiveGuardPage() {
+export function ActiveGuardPage({ readOnly = false }: { readOnly?: boolean }) {
   const [subTab, setSubTab] = useState<"queue" | "allowlist" | "rules" | "audit">("queue");
   const [statusFilter, setStatusFilter] = useState("");
   const [decisions, setDecisions] = useState<DecisionRow[]>([]);
@@ -212,7 +212,7 @@ export function ActiveGuardPage() {
           { id: "queue", label: `Block Decisions (${decisions.length})` },
           { id: "allowlist", label: `Protected Allowlist (${allowlist.length})` },
           { id: "rules", label: "Policy Rules & Cloudflare WAF" },
-          { id: "audit", label: `Audit Logs (${auditLogs.length})` },
+          ...(!readOnly ? [{ id: "audit", label: `Audit Logs (${auditLogs.length})` }] : []),
         ].map((t) => (
           <Button
             key={t.id}
@@ -245,13 +245,15 @@ export function ActiveGuardPage() {
                   <option value="rejected">rejected</option>
                   <option value="rolled_back">rolled_back</option>
                 </Select>
-                <Button
-                  className="px-2.5 py-1 text-xs"
-                  disabled={checkedList.length === 0}
-                  onClick={() => void approveSelected(checkedList)}
-                >
-                  <Check className="h-3.5 w-3.5" /> Approve Selected ({checkedList.length})
-                </Button>
+                {!readOnly && (
+                  <Button
+                    className="px-2.5 py-1 text-xs"
+                    disabled={checkedList.length === 0}
+                    onClick={() => void approveSelected(checkedList)}
+                  >
+                    <Check className="h-3.5 w-3.5" /> Approve Selected ({checkedList.length})
+                  </Button>
+                )}
               </div>
             }
           >
@@ -268,12 +270,14 @@ export function ActiveGuardPage() {
                     className="hp-subtle flex flex-col justify-between gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center"
                   >
                     <label className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedIDs[d.id])}
-                        onChange={(e) => setSelectedIDs((prev) => ({ ...prev, [d.id]: e.target.checked }))}
-                        className="mt-1 h-4 w-4 rounded border-slate-400"
-                      />
+                      {!readOnly && (
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedIDs[d.id])}
+                          onChange={(e) => setSelectedIDs((prev) => ({ ...prev, [d.id]: e.target.checked }))}
+                          className="mt-1 h-4 w-4 rounded border-slate-400"
+                        />
+                      )}
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
@@ -288,37 +292,40 @@ export function ActiveGuardPage() {
                         </div>
                       </div>
                     </label>
-                    <div className="flex shrink-0 gap-1.5">
-                      {d.status === "pending_approval" && (
-                        <>
-                          <Button className="px-2.5 py-1 text-xs" onClick={() => void approveSelected([d.id])}>
-                            Approve
-                          </Button>
+                    {!readOnly && (
+                      <div className="flex shrink-0 gap-1.5">
+                        {d.status === "pending_approval" && (
+                          <>
+                            <Button className="px-2.5 py-1 text-xs" onClick={() => void approveSelected([d.id])}>
+                              Approve
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              className="px-2.5 py-1 text-xs"
+                              onClick={() => void decisionOp(d.id, "reject")}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+                        {d.status === "approved" && (
                           <Button
-                            variant="secondary"
+                            variant="danger"
                             className="px-2.5 py-1 text-xs"
-                            onClick={() => void decisionOp(d.id, "reject")}
+                            onClick={() => void decisionOp(d.id, "unban")}
                           >
-                            Reject
+                            <RotateCcw className="h-3.5 w-3.5" /> Unban
                           </Button>
-                        </>
-                      )}
-                      {d.status === "approved" && (
-                        <Button
-                          variant="danger"
-                          className="px-2.5 py-1 text-xs"
-                          onClick={() => void decisionOp(d.id, "unban")}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" /> Unban
-                        </Button>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </Card>
 
+          {!readOnly ? (
           <Card title="Manual Indicator Block" subtitle="Block an attacker IP, CIDR, or JA4 hash immediately (allowlist still enforced).">
             <form onSubmit={handleManualBlock} className="space-y-3">
               <Select value={manualType} onChange={(e) => setManualType(e.target.value)}>
@@ -357,6 +364,13 @@ export function ActiveGuardPage() {
               </Button>
             </form>
           </Card>
+          ) : (
+            <Card title="Guard Actions" subtitle="Admin login required for actions.">
+              <p className="text-xs text-[var(--text-muted)]">
+                Sign in as Admin to approve/reject triage recommendations, manually block indicators, or roll back active rules.
+              </p>
+            </Card>
+          )}
         </div>
       )}
 
@@ -376,25 +390,33 @@ export function ActiveGuardPage() {
                   </div>
                   {row.is_system_locked ? (
                     <Badge tone="info">System Locked</Badge>
-                  ) : (
+                  ) : !readOnly ? (
                     <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void handleDeleteAllowlist(row.id)}>
                       <Trash2 className="h-3.5 w-3.5 text-rose-500" /> Remove
                     </Button>
-                  )}
+                  ) : null}
                 </div>
               ))}
             </div>
           </Card>
 
-          <Card title="Add Safe CIDR" subtitle="Protect your office, VPN, or monitoring IPs before testing.">
-            <form onSubmit={handleAddAllowlist} className="space-y-3">
-              <Input value={newCIDR} onChange={(e) => setNewCIDR(e.target.value)} placeholder="198.51.100.10/32" required />
-              <Input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Operator VPN" required />
-              <Button type="submit" className="w-full">
-                Add to Allowlist
-              </Button>
-            </form>
-          </Card>
+          {!readOnly ? (
+            <Card title="Add Safe CIDR" subtitle="Protect your office, VPN, or monitoring IPs before testing.">
+              <form onSubmit={handleAddAllowlist} className="space-y-3">
+                <Input value={newCIDR} onChange={(e) => setNewCIDR(e.target.value)} placeholder="198.51.100.10/32" required />
+                <Input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Operator VPN" required />
+                <Button type="submit" className="w-full">
+                  Add to Allowlist
+                </Button>
+              </form>
+            </Card>
+          ) : (
+            <Card title="Operator Allowlist" subtitle="Admin login required for actions.">
+              <p className="text-xs text-[var(--text-muted)]">
+                Custom operator CIDRs are hidden in Public Read-Only mode. Only system-locked RFC1918/Cloudflare guardrails are shown.
+              </p>
+            </Card>
+          )}
         </div>
       )}
 

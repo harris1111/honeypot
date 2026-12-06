@@ -5,6 +5,7 @@ import {
   Bot,
   HelpCircle,
   KeyRound,
+  LogIn,
   LogOut,
   Menu,
   Moon,
@@ -176,6 +177,7 @@ export default function App() {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [tickerOpen, setTickerOpen] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
 
   const [username, setUsername] = useState("operator");
   const [password, setPassword] = useState("");
@@ -205,7 +207,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!auth?.logged_in || typeof WebSocket === "undefined") {
+    if ((!auth?.logged_in && !auth?.public_readonly) || typeof WebSocket === "undefined") {
       setWsConnected(false);
       return;
     }
@@ -234,7 +236,7 @@ export default function App() {
       }
     };
     return () => ws.close();
-  }, [auth?.logged_in]);
+  }, [auth?.logged_in, auth?.public_readonly]);
 
   const handleSetup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -265,6 +267,8 @@ export default function App() {
       });
       setCSRFToken(res.csrf_token);
       setTotpCode("");
+      setLoginModalOpen(false);
+      setRefreshNonce((n) => n + 1);
       await loadStatus();
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : "Login failed");
@@ -301,7 +305,7 @@ export default function App() {
     );
   }
 
-  if (!auth.logged_in) {
+  if (!auth.logged_in && !auth.public_readonly) {
     return (
       <div className="relative flex min-h-screen items-center justify-center px-4 py-10">
         <div className="absolute right-6 top-6">
@@ -377,6 +381,8 @@ export default function App() {
       </div>
     );
   }
+
+  const isReadOnly = Boolean(auth.public_readonly && !auth.logged_in);
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -454,15 +460,35 @@ export default function App() {
         </nav>
 
         <div className="border-t border-[var(--border-subtle)] p-4">
-          <div className="hp-subtle flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
-            <div className="min-w-0">
-              <div className="font-semibold text-[var(--text-primary)] truncate">{auth.username || "operator"}</div>
-              <div className="text-[var(--text-muted)]">mTLS Hive Operator</div>
+          {isReadOnly ? (
+            <div className="hp-subtle flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-[var(--text-primary)] truncate">Public Showcase</div>
+                <div className="text-[var(--text-muted)]">Read-Only Mode</div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setAuthError("");
+                  setLoginModalOpen(true);
+                }}
+                className="px-2.5 py-1 text-xs"
+              >
+                <LogIn className="h-3.5 w-3.5" /> Admin Login
+              </Button>
             </div>
-            <Button variant="ghost" onClick={handleLogout} className="px-2 py-1 text-xs" title="Sign out">
-              <LogOut className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+          ) : (
+            <div className="hp-subtle flex items-center justify-between rounded-lg border px-3 py-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-[var(--text-primary)] truncate">{auth.username || "operator"}</div>
+                <div className="text-[var(--text-muted)]">mTLS Hive Operator</div>
+              </div>
+              <Button variant="ghost" onClick={handleLogout} className="px-2 py-1 text-xs" title="Sign out">
+                <LogOut className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -485,6 +511,23 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isReadOnly && (
+              <>
+                <Badge tone="warning">Read-Only</Badge>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="px-2.5 py-1.5 text-xs"
+                  onClick={() => {
+                    setAuthError("");
+                    setLoginModalOpen(true);
+                  }}
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Admin Login
+                </Button>
+              </>
+            )}
             <Badge tone={wsConnected ? "success" : "default"}>
               <span className={`h-2 w-2 rounded-full ${wsConnected ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
               {wsConnected ? "Live Stream" : "Stream Idle"}
@@ -551,6 +594,12 @@ export default function App() {
           </div>
         )}
 
+        {isReadOnly && (
+          <div className="border-b border-amber-300/60 bg-amber-50/90 px-4 py-2 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-100 sm:px-6">
+            <strong>Public Read-Only Showcase</strong> — live attack telemetry is open for viewing. Sign in as Admin to modify traps, guard rules, or settings.
+          </div>
+        )}
+
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
           {tab === "Overview" && (
             <OverviewPage
@@ -565,6 +614,7 @@ export default function App() {
             <LiveThreatMapPage
               key={`radar-${refreshNonce}`}
               liveEvents={liveEvents}
+              readOnly={isReadOnly}
               onOpenReplay={openReplay}
               onOpenTrapLogs={openTrapLogs}
             />
@@ -577,13 +627,88 @@ export default function App() {
               onOpenReplay={openReplay}
             />
           )}
-          {tab === "Nodes & Traps" && <NodesContainersPage key={`nodes-${refreshNonce}`} />}
-          {tab === "Canary Factory" && <CanaryFactoryPage key={`canary-${refreshNonce}`} />}
-          {tab === "LLM Spy & Studio" && <LlmSpyPage key={`llm-${refreshNonce}`} />}
-          {tab === "Active Guard" && <ActiveGuardPage key={`guard-${refreshNonce}`} />}
-          {tab === "Malware Vault" && <MalwareVaultPage key={`malware-${refreshNonce}`} />}
+          {tab === "Nodes & Traps" && <NodesContainersPage key={`nodes-${refreshNonce}`} readOnly={isReadOnly} />}
+          {tab === "Canary Factory" && <CanaryFactoryPage key={`canary-${refreshNonce}`} readOnly={isReadOnly} />}
+          {tab === "LLM Spy & Studio" && <LlmSpyPage key={`llm-${refreshNonce}`} readOnly={isReadOnly} />}
+          {tab === "Active Guard" && <ActiveGuardPage key={`guard-${refreshNonce}`} readOnly={isReadOnly} />}
+          {tab === "Malware Vault" && <MalwareVaultPage key={`malware-${refreshNonce}`} readOnly={isReadOnly} />}
         </main>
       </div>
+
+      {isReadOnly && loginModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin Login"
+        >
+          <Card className="w-full max-w-md p-6">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400">
+                  <Shield className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold tracking-tight text-[var(--text-primary)]">Operator Admin Login</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Sign in with your operator password and 6-digit TOTP authenticator code.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(false)}
+                className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+                aria-label="Close login modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {authError && (
+              <div className="mb-4 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                {authError}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-3.5">
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-[var(--text-secondary)]">Username</span>
+                <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+              </label>
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-[var(--text-secondary)]">Password</span>
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter password"
+                  required
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium text-[var(--text-secondary)]">6-Digit Authenticator Code (TOTP)</span>
+                <Input
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="123456"
+                  required
+                />
+              </label>
+              <div className="flex gap-2">
+                <Button type="button" variant="secondary" className="flex-1" onClick={() => setLoginModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="flex-1" disabled={authBusy}>
+                  {authBusy ? "Signing in..." : "Sign In"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {activeReplayModalId && (
         <TerminalReplayModal replayId={activeReplayModalId} onClose={() => setActiveReplayModalId(null)} />

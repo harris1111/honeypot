@@ -40,6 +40,7 @@ func (s *Server) handleLiveRadar(w http.ResponseWriter, r *http.Request) {
 	evPerMin := math.Round((float64(events5m)/5.0)*10) / 10
 
 	// Active/registered sensors (target nodes on the world threat map)
+	authed := isAuthenticated(r)
 	sensorNodes := make([]map[string]any, 0)
 	if rows, err := s.pg.Pool.Query(ctx, `
 		SELECT id::text, name, region, COALESCE(host(public_ipv4), ''), status
@@ -51,13 +52,17 @@ func (s *Server) handleLiveRadar(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var id, name, region, pubIP, status string
 			if rows.Scan(&id, &name, &region, &pubIP, &status) == nil {
+				geo := enrichment.ResolveSensorGeoPoint(region, pubIP)
+				if !authed {
+					pubIP = ""
+				}
 				sensorNodes = append(sensorNodes, map[string]any{
 					"id":        id,
 					"name":      name,
 					"region":    region,
 					"public_ip": pubIP,
 					"status":    status,
-					"geo":       enrichment.ResolveSensorGeoPoint(region, pubIP),
+					"geo":       geo,
 				})
 			}
 		}

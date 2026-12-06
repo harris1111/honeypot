@@ -33,6 +33,7 @@ type Config struct {
 	BindAddr             string
 	AdminIface           string   // e.g. tailscale0 | wg0
 	UnsafeDevBind        bool
+	PublicReadOnly       bool     // opt-in read-only showcase access for GET + WS routes
 	AllowedPeerCIDRs     []string // defaults to loopback + Tailscale CGNAT + ULA
 	CAFingerprintSHA256  string
 	DefaultHiveIngress   string
@@ -200,18 +201,18 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/auth/logout", s.withAuth(s.handleAuthLogout))
 
 	// Live WebSocket stream
-	s.mux.HandleFunc("GET /api/admin/ws", s.wsHub.ServeWS(s.auth))
+	s.mux.HandleFunc("GET /api/admin/ws", s.wsHub.ServeWS(s.auth, s.cfg.PublicReadOnly))
 
 	// Overview, Live Radar & Nodes
-	s.mux.HandleFunc("GET /api/admin/overview", s.withAuth(s.handleOverview))
-	s.mux.HandleFunc("GET /api/admin/live-radar", s.withAuth(s.handleLiveRadar))
-	s.mux.HandleFunc("GET /api/admin/nodes", s.withAuth(s.handleListNodes))
+	s.mux.HandleFunc("GET /api/admin/overview", s.withReadAccess(s.handleOverview))
+	s.mux.HandleFunc("GET /api/admin/live-radar", s.withReadAccess(s.handleLiveRadar))
+	s.mux.HandleFunc("GET /api/admin/nodes", s.withReadAccess(s.handleListNodes))
 	s.mux.HandleFunc("POST /api/admin/nodes/join-token", s.withAuth(s.handleCreateJoinToken))
 	s.mux.HandleFunc("POST /api/admin/nodes/{id}/revoke", s.withAuth(s.handleRevokeNode))
 	s.mux.HandleFunc("POST /api/admin/nodes/{id}/rotate-cert", s.withAuth(s.handleRotateNodeCert))
 
 	// Traps & CVE Packs
-	s.mux.HandleFunc("GET /api/admin/traps", s.withAuth(s.handleListTraps))
+	s.mux.HandleFunc("GET /api/admin/traps", s.withReadAccess(s.handleListTraps))
 	s.mux.HandleFunc("POST /api/admin/traps/deploy", s.withAuth(s.handleDeployTrap))
 	s.mux.HandleFunc("POST /api/admin/traps/{id}/stop", s.withAuth(s.handleStopTrap))
 	s.mux.HandleFunc("POST /api/admin/traps/{id}/restart", s.withAuth(s.handleRestartTrap))
@@ -220,40 +221,40 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/traps/poc-preflight", s.withAuth(s.handlePoCPreflight))
 
 	// Guard, Allowlist & Policy Rules
-	s.mux.HandleFunc("GET /api/admin/guard/decisions", s.withAuth(s.handleListDecisions))
+	s.mux.HandleFunc("GET /api/admin/guard/decisions", s.withReadAccess(s.handleListDecisions))
 	s.mux.HandleFunc("POST /api/admin/guard/decisions/approve", s.withAuth(s.handleApproveDecisions))
 	s.mux.HandleFunc("POST /api/admin/guard/decisions/{id}/reject", s.withAuth(s.handleRejectDecision))
 	s.mux.HandleFunc("POST /api/admin/guard/decisions/{id}/unban", s.withAuth(s.handleUnbanDecision))
 	s.mux.HandleFunc("POST /api/admin/guard/manual-block", s.withAuth(s.handleManualBlock))
-	s.mux.HandleFunc("GET /api/admin/guard/allowlist", s.withAuth(s.handleListAllowlist))
+	s.mux.HandleFunc("GET /api/admin/guard/allowlist", s.withReadAccess(s.handleListAllowlist))
 	s.mux.HandleFunc("POST /api/admin/guard/allowlist", s.withAuth(s.handleAddAllowlist))
 	s.mux.HandleFunc("DELETE /api/admin/guard/allowlist/{id}", s.withAuth(s.handleDeleteAllowlist))
-	s.mux.HandleFunc("GET /api/admin/guard/rules", s.withAuth(s.handleListPolicyRules))
+	s.mux.HandleFunc("GET /api/admin/guard/rules", s.withReadAccess(s.handleListPolicyRules))
 	s.mux.HandleFunc("POST /api/admin/guard/rules", s.withAuth(s.handleUpsertPolicyRule))
-	s.mux.HandleFunc("GET /api/admin/guard/waf-expr", s.withAuth(s.handleWAFExpression))
-	s.mux.HandleFunc("GET /api/admin/audit-logs", s.withAuth(s.handleAuditLogs))
+	s.mux.HandleFunc("GET /api/admin/guard/waf-expr", s.withReadAccess(s.handleWAFExpression))
+	s.mux.HandleFunc("GET /api/admin/audit-logs", s.withReadAccess(s.handleAuditLogs))
 
 	// Telemetry, Incidents & Replays
-	s.mux.HandleFunc("GET /api/admin/incidents", s.withAuth(s.handleListIncidents))
-	s.mux.HandleFunc("GET /api/admin/incidents/{id}", s.withAuth(s.handleGetIncident))
-	s.mux.HandleFunc("GET /api/admin/replays/{id}", s.withAuth(s.handleGetSSHReplay))
-	s.mux.HandleFunc("GET /api/admin/telemetry", s.withAuth(s.handleListTelemetry))
+	s.mux.HandleFunc("GET /api/admin/incidents", s.withReadAccess(s.handleListIncidents))
+	s.mux.HandleFunc("GET /api/admin/incidents/{id}", s.withReadAccess(s.handleGetIncident))
+	s.mux.HandleFunc("GET /api/admin/replays/{id}", s.withReadAccess(s.handleGetSSHReplay))
+	s.mux.HandleFunc("GET /api/admin/telemetry", s.withReadAccess(s.handleListTelemetry))
 
 	// LLM Spy & Persona Studio
-	s.mux.HandleFunc("GET /api/admin/llm/conversations", s.withAuth(s.handleListLLMConversations))
-	s.mux.HandleFunc("GET /api/admin/llm/personas", s.withAuth(s.handleListPersonas))
+	s.mux.HandleFunc("GET /api/admin/llm/conversations", s.withReadAccess(s.handleListLLMConversations))
+	s.mux.HandleFunc("GET /api/admin/llm/personas", s.withReadAccess(s.handleListPersonas))
 	s.mux.HandleFunc("PUT /api/admin/llm/personas", s.withAuth(s.handleUpsertPersona))
-	s.mux.HandleFunc("GET /api/admin/llm/budget", s.withAuth(s.handleLLMBudget))
-	s.mux.HandleFunc("GET /api/admin/llm/settings", s.withAuth(s.handleGetLLMSettings))
+	s.mux.HandleFunc("GET /api/admin/llm/budget", s.withReadAccess(s.handleLLMBudget))
+	s.mux.HandleFunc("GET /api/admin/llm/settings", s.withReadAccess(s.handleGetLLMSettings))
 	s.mux.HandleFunc("PUT /api/admin/llm/settings", s.withAuth(s.handleUpdateLLMSettings))
 	s.mux.HandleFunc("POST /api/admin/llm/test", s.withAuth(s.handleTestLLMSettings))
 
 	// Canary Key Factory
-	s.mux.HandleFunc("GET /api/admin/canaries", s.withAuth(s.handleListCanaries))
+	s.mux.HandleFunc("GET /api/admin/canaries", s.withReadAccess(s.handleListCanaries))
 	s.mux.HandleFunc("POST /api/admin/canaries", s.withAuth(s.handleMintCanary))
 
-	// Malware Vault
-	s.mux.HandleFunc("GET /api/admin/malware", s.withAuth(s.handleListMalware))
+	// Malware Vault (metadata list can be viewed in read-only; preview & ZIP export stay strictly authenticated)
+	s.mux.HandleFunc("GET /api/admin/malware", s.withReadAccess(s.handleListMalware))
 	s.mux.HandleFunc("GET /api/admin/malware/{sha}/preview", s.withAuth(s.handlePreviewMalware))
 	s.mux.HandleFunc("GET /api/admin/malware/{sha}/export.zip", s.withAuth(s.handleExportMalwareZip))
 
@@ -262,7 +263,7 @@ func (s *Server) registerRoutes() {
 }
 
 func (s *Server) securityHeadersMiddleware(next http.Handler) http.Handler {
-	const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'"
+	const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -320,6 +321,25 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (s *Server) withReadAccess(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if claims, ok := s.auth.VerifyRequestSession(r); ok {
+			ctx := context.WithValue(r.Context(), ctxActorKey{}, claims)
+			next(w, r.WithContext(ctx))
+			return
+		}
+		if s.cfg.PublicReadOnly && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			next(w, r)
+			return
+		}
+		writeJSONError(w, http.StatusUnauthorized, "authentication required")
+	}
+}
+
+func isAuthenticated(r *http.Request) bool {
+	return actorFromCtx(r).Username != ""
+}
+
 func actorFromCtx(r *http.Request) sessionClaims {
 	c, _ := r.Context().Value(ctxActorKey{}).(sessionClaims)
 	return c
@@ -330,10 +350,11 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	_ = s.pg.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM admin_users`).Scan(&count)
 	claims, loggedIn := s.auth.VerifyRequestSession(r)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"initialized": count > 0,
-		"logged_in":   loggedIn,
-		"username":    claims.Username,
-		"csrf_token":  claims.CSRF,
+		"initialized":     count > 0,
+		"logged_in":       loggedIn,
+		"public_readonly": s.cfg.PublicReadOnly,
+		"username":        claims.Username,
+		"csrf_token":      claims.CSRF,
 	})
 }
 
@@ -392,7 +413,8 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
-	s.auth.SetSessionCookie(w, cookieVal)
+	isHTTPS := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	s.auth.SetSessionCookieWithSecure(w, cookieVal, isHTTPS)
 	_ = s.pg.InsertAuditLog(r.Context(), req.Username, "admin_login", "admin_user", req.Username, nil, remoteHost(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"username":   req.Username,
@@ -458,7 +480,22 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 func remoteHost(r *http.Request) string {
 	h, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return strings.Trim(r.RemoteAddr, "[]")
+		h = strings.Trim(r.RemoteAddr, "[]")
+	}
+	if addr, err := netip.ParseAddr(h); err == nil && addr.Unmap().IsLoopback() {
+		candidates := []string{
+			strings.TrimSpace(r.Header.Get("CF-Connecting-IP")),
+			strings.TrimSpace(r.Header.Get("X-Real-IP")),
+			strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]),
+		}
+		for _, cand := range candidates {
+			if cand == "" {
+				continue
+			}
+			if parsed, pErr := netip.ParseAddr(cand); pErr == nil {
+				return parsed.Unmap().String()
+			}
+		}
 	}
 	return h
 }
