@@ -3,6 +3,7 @@ package adminapi
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/harris/honeypot/internal/guard"
 	"github.com/harris/honeypot/internal/policy"
@@ -128,7 +129,7 @@ func (s *Server) handleListAllowlist(w http.ResponseWriter, r *http.Request) {
 		var id, cidr, label, by, at string
 		var locked bool
 		if rows.Scan(&id, &cidr, &label, &locked, &by, &at) == nil {
-			if !authed && !locked {
+			if !authed && (!locked || strings.HasPrefix(label, "Enrolled Node:")) {
 				continue
 			}
 			out = append(out, map[string]any{
